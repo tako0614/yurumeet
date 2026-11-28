@@ -55,6 +55,21 @@ export function shouldHandleSearchShortcut(
 }
 
 /**
+ * IME-safe Ctrl+Enter / Cmd+Enter submit shortcut for multi-line modal forms
+ * (post/reply composer, post editor, note editor, story composer, profile/group editors).
+ */
+export function isPrimarySubmitShortcut(
+  event: Pick<
+    KeyboardEvent,
+    "key" | "ctrlKey" | "metaKey" | "altKey" | "isComposing" | "keyCode"
+  >,
+): boolean {
+  if (event.isComposing || event.keyCode === 229) return false;
+  if (event.altKey) return false;
+  return event.key === "Enter" && (event.ctrlKey || event.metaKey);
+}
+
+/**
  * IME-safe roving arrow-key navigation for horizontal `role="tablist"` widgets
  * (Notifications filter tabs, QR code modal tabs).
  */

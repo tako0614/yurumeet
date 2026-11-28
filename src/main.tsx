@@ -466,7 +466,7 @@ function ConnectionError(props: { onRetry: () => void; message?: string }) {
   return (
     <main class="p-connect">
       <section>
-        <div class="connect-logo">
+        <div class="connect-logo" aria-hidden="true">
           <span>yurumeet</span>
         </div>
         <h1>接続エラー</h1>
@@ -664,7 +664,7 @@ function AppErrorFallback() {
   return (
     <main class="p-connect">
       <section>
-        <div class="connect-logo">
+        <div class="connect-logo" aria-hidden="true">
           <span>yurumeet</span>
         </div>
         <h1>問題が発生しました</h1>

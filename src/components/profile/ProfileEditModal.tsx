@@ -2,6 +2,7 @@ import { createSignal, Index, onCleanup, Show } from "solid-js";
 import { type Actor, updateProfile } from "@takosjp/yurucommu-api";
 import { uploadProductMedia } from "../../lib/media-upload.ts";
 import { DialogA11y } from "../../lib/dialog.tsx";
+import { isPrimarySubmitShortcut } from "../../lib/keyboard-shortcut.ts";
 import { CloseIcon, UserAvatar } from "../../lib/ui.tsx";
 
 const MAX_NAME = 50;
@@ -94,6 +95,11 @@ export function ProfileEditModal(props: {
     }
   };
 
+  const busy = () => saving() || !!uploading();
+  const requestClose = () => {
+    if (!busy()) props.onClose();
+  };
+
   let dialogRoot: HTMLDivElement | undefined;
   return (
     <div
@@ -103,30 +109,33 @@ export function ProfileEditModal(props: {
       aria-label="プロフィールを編集"
       ref={(el) => (dialogRoot = el)}
     >
-      <DialogA11y root={() => dialogRoot} onClose={props.onClose} />
+      <DialogA11y root={() => dialogRoot} onClose={requestClose} />
       <button
         type="button"
         class="p-composer-dismiss"
         aria-label="閉じる"
-        onClick={props.onClose}
+        disabled={busy()}
+        onClick={requestClose}
       />
-      <div class="p-composer-panel">
+      <form
+        class="p-composer-panel"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         <div class="p-composer-head">
           <button
             type="button"
             class="p-composer-close"
-            onClick={props.onClose}
+            disabled={busy()}
+            onClick={requestClose}
             aria-label="閉じる"
           >
             <CloseIcon />
           </button>
           <strong>プロフィールを編集</strong>
-          <button
-            type="button"
-            class="p-composer-submit"
-            disabled={saving() || !!uploading()}
-            onClick={() => void save()}
-          >
+          <button type="submit" class="p-composer-submit" disabled={busy()}>
             {saving() ? "保存中" : "保存"}
           </button>
         </div>
@@ -144,7 +153,7 @@ export function ProfileEditModal(props: {
               type="file"
               accept="image/*"
               aria-label="ヘッダー画像を変更"
-              disabled={saving() || !!uploading()}
+              disabled={busy()}
               onChange={(e) =>
                 void upload(e.currentTarget.files?.[0], "header")
               }
@@ -164,14 +173,19 @@ export function ProfileEditModal(props: {
               type="file"
               accept="image/*"
               aria-label="プロフィール画像を変更"
-              disabled={saving() || !!uploading()}
+              disabled={busy()}
               onChange={(e) => void upload(e.currentTarget.files?.[0], "icon")}
             />
           </label>
 
           <div class="p-edit-fields">
             <label class="p-edit-field">
-              <span>表示名</span>
+              <span class="p-edit-field-head">
+                <span>表示名</span>
+                <small class="p-edit-field-count">
+                  {name().length} / {MAX_NAME}
+                </small>
+              </span>
               <input
                 type="text"
                 value={name()}
@@ -180,12 +194,23 @@ export function ProfileEditModal(props: {
               />
             </label>
             <label class="p-edit-field">
-              <span>自己紹介</span>
+              <span class="p-edit-field-head">
+                <span>自己紹介</span>
+                <small class="p-edit-field-count">
+                  {summary().length} / {MAX_BIO}
+                </small>
+              </span>
               <textarea
                 value={summary()}
                 maxLength={MAX_BIO}
                 rows={4}
                 onInput={(e) => setSummary(e.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (isPrimarySubmitShortcut(event) && !busy()) {
+                    event.preventDefault();
+                    void save();
+                  }
+                }}
               />
             </label>
             <label class="p-edit-toggle">
@@ -234,7 +259,7 @@ export function ProfileEditModal(props: {
                     <button
                       type="button"
                       class="p-edit-extra-remove"
-                      aria-label="削除"
+                      aria-label={`追加情報 ${index + 1} を削除`}
                       onClick={() => removeField(index)}
                     >
                       <CloseIcon />
@@ -253,7 +278,7 @@ export function ProfileEditModal(props: {
             )}
           </Show>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

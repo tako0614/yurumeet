@@ -23,11 +23,12 @@ import { PageLayout, PageHeader } from "../components/PageLayout.tsx";
 import { useApp } from "../lib/app-context.tsx";
 import { useChat } from "../lib/chat-context.tsx";
 import { DialogA11y, MenuA11y } from "../lib/dialog.tsx";
+import { isPrimarySubmitShortcut } from "../lib/keyboard-shortcut.ts";
 import {
   CloseIcon,
   decodeApIdParam,
   profilePath,
-  SpinnerIcon,
+  RowSkeleton,
   titleFor,
   UserAvatar,
 } from "../lib/ui.tsx";
@@ -323,9 +324,23 @@ export default function CommunityPage() {
         <Show
           when={!loading()}
           fallback={
-            <div class="p-detail-loading" role="status">
-              <SpinnerIcon />
+            <div class="p-community-skeleton" role="status">
               <span class="yc-visually-hidden">読み込み中…</span>
+              <div class="p-community-skeleton-head" aria-hidden="true">
+                <span class="p-community-skeleton-avatar" />
+                <span class="p-community-skeleton-line is-title" />
+                <span class="p-community-skeleton-line is-handle" />
+                <span class="p-community-skeleton-line is-summary" />
+                <div class="p-community-skeleton-actions">
+                  <span />
+                  <span />
+                </div>
+              </div>
+              <div class="p-community-section">
+                <RowSkeleton />
+                <RowSkeleton />
+                <RowSkeleton />
+              </div>
             </div>
           }
         >
@@ -691,6 +706,11 @@ function CommunitySettingsModal(props: {
     }
   };
 
+  const busy = () => saving() || uploading();
+  const requestClose = () => {
+    if (!busy()) props.onClose();
+  };
+
   let dialogRoot: HTMLDivElement | undefined;
   return (
     <div
@@ -700,19 +720,21 @@ function CommunitySettingsModal(props: {
       aria-label="グループ設定"
       ref={(el) => (dialogRoot = el)}
     >
-      <DialogA11y root={() => dialogRoot} onClose={props.onClose} />
+      <DialogA11y root={() => dialogRoot} onClose={requestClose} />
       <button
         type="button"
         class="p-composer-dismiss"
         aria-label="閉じる"
-        onClick={props.onClose}
+        disabled={busy()}
+        onClick={requestClose}
       />
       <form class="p-composer-panel" onSubmit={save}>
         <div class="p-composer-head">
           <button
             type="button"
             class="p-composer-close"
-            onClick={props.onClose}
+            disabled={busy()}
+            onClick={requestClose}
             aria-label="閉じる"
           >
             <CloseIcon />
@@ -737,7 +759,7 @@ function CommunitySettingsModal(props: {
               type="file"
               accept="image/*"
               aria-label="グループアイコンを変更"
-              disabled={saving() || uploading()}
+              disabled={busy()}
               onChange={(e) => void uploadIcon(e.currentTarget.files?.[0])}
             />
           </label>
@@ -757,6 +779,12 @@ function CommunitySettingsModal(props: {
                 value={summary()}
                 rows={3}
                 onInput={(e) => setSummary(e.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (isPrimarySubmitShortcut(event) && canSave()) {
+                    event.preventDefault();
+                    void save(event);
+                  }
+                }}
               />
             </label>
             <label class="p-edit-field">

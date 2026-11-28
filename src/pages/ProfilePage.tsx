@@ -23,15 +23,17 @@ import { ProfileEditModal } from "../components/profile/ProfileEditModal.tsx";
 import { useApp } from "../lib/app-context.tsx";
 import { useChat } from "../lib/chat-context.tsx";
 import { DialogA11y, MenuA11y } from "../lib/dialog.tsx";
+import { isPrimarySubmitShortcut } from "../lib/keyboard-shortcut.ts";
 import {
   attachmentSrc,
   CloseIcon,
   decodeApIdParam,
   formatJoined,
   fullHandle,
+  PostCardSkeleton,
   postPath,
   profilePath,
-  SpinnerIcon,
+  RowSkeleton,
   titleFor,
   UserAvatar,
 } from "../lib/ui.tsx";
@@ -872,6 +874,12 @@ function ReportModal(props: {
               <textarea
                 value={detail()}
                 onInput={(e) => setDetail(e.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (isPrimarySubmitShortcut(event) && canSubmit()) {
+                    event.preventDefault();
+                    void submit(event);
+                  }
+                }}
                 rows={3}
                 placeholder="状況を補足できます"
               />
@@ -885,9 +893,23 @@ function ReportModal(props: {
 
 function ProfileLoading() {
   return (
-    <div class="p-detail-loading" role="status">
-      <SpinnerIcon />
+    <div class="p-profile-skeleton" role="status">
       <span class="yc-visually-hidden">読み込み中…</span>
+      <div class="p-profile-skeleton-banner" aria-hidden="true" />
+      <div class="p-profile-skeleton-head" aria-hidden="true">
+        <span class="p-profile-skeleton-avatar" />
+        <span class="p-profile-skeleton-btn" />
+      </div>
+      <div class="p-profile-skeleton-meta" aria-hidden="true">
+        <span class="p-profile-skeleton-line is-title" />
+        <span class="p-profile-skeleton-line is-handle" />
+        <span class="p-profile-skeleton-line is-bio" />
+        <span class="p-profile-skeleton-line is-bio-short" />
+      </div>
+      <div class="p-profile-posts">
+        <PostCardSkeleton />
+        <PostCardSkeleton />
+      </div>
     </div>
   );
 }
@@ -905,9 +927,9 @@ function FollowListModal(props: {
   const [error, setError] = createSignal(false);
   const [hasMore, setHasMore] = createSignal(false);
   const [loadingMore, setLoadingMore] = createSignal(false);
-  const [followState, setFollowState] = createSignal<Record<string, boolean>>(
-    {},
-  );
+  const [followState, setFollowState] = createSignal<
+    Record<string, "none" | "following" | "pending">
+  >({});
   const [busyId, setBusyId] = createSignal<string | null>(null);
 
   // The follow-list API is OFFSET-paged: the next offset must count the raw
@@ -924,7 +946,8 @@ function FollowListModal(props: {
     setFollowState((prev) => {
       const next = { ...prev };
       for (const a of list)
-        if (!(a.ap_id in next)) next[a.ap_id] = !!a.is_following;
+        if (!(a.ap_id in next))
+          next[a.ap_id] = a.is_following ? "following" : "none";
       return next;
     });
   };
@@ -980,13 +1003,26 @@ function FollowListModal(props: {
   const toggleFollow = async (actor: Actor) => {
     if (busyId()) return;
     setBusyId(actor.ap_id);
-    const following = followState()[actor.ap_id];
-    setFollowState((prev) => ({ ...prev, [actor.ap_id]: !following }));
+    const previous = followState()[actor.ap_id] ?? "none";
     try {
-      if (following) await unfollow(actor.ap_id);
-      else await follow(actor.ap_id);
+      if (previous === "pending") {
+        await unfollow(actor.ap_id);
+        setFollowState((prev) => ({ ...prev, [actor.ap_id]: "none" }));
+        app.toast("リクエストを取り消しました");
+      } else if (previous === "following") {
+        await unfollow(actor.ap_id);
+        setFollowState((prev) => ({ ...prev, [actor.ap_id]: "none" }));
+      } else {
+        const { status } = await follow(actor.ap_id);
+        if (status === "pending") {
+          setFollowState((prev) => ({ ...prev, [actor.ap_id]: "pending" }));
+          app.toast("フォローリクエストを送りました");
+        } else {
+          setFollowState((prev) => ({ ...prev, [actor.ap_id]: "following" }));
+        }
+      }
     } catch {
-      setFollowState((prev) => ({ ...prev, [actor.ap_id]: following }));
+      setFollowState((prev) => ({ ...prev, [actor.ap_id]: previous }));
       app.toast("操作に失敗しました", "error");
     } finally {
       setBusyId(null);
@@ -1022,9 +1058,12 @@ function FollowListModal(props: {
           <Show
             when={!loading()}
             fallback={
-              <div class="p-detail-loading" role="status">
-                <SpinnerIcon />
+              <div class="p-sheet-skeleton" role="status">
                 <span class="yc-visually-hidden">読み込み中…</span>
+                <RowSkeleton />
+                <RowSkeleton />
+                <RowSkeleton />
+                <RowSkeleton />
               </div>
             }
           >
@@ -1047,34 +1086,47 @@ function FollowListModal(props: {
                 each={actors()}
                 fallback={<p class="p-detail-empty">まだいません</p>}
               >
-                {(actor) => (
-                  <div class="p-sheet-row">
-                    <button
-                      type="button"
-                      class="p-sheet-row-open"
-                      onClick={() => props.onOpenProfile(actor.ap_id)}
-                    >
-                      <UserAvatar value={actor} size={40} />
-                      <span class="p-sheet-row-main">
-                        <strong>{titleFor(actor)}</strong>
-                        <small>{fullHandle(actor)}</small>
-                      </span>
-                    </button>
-                    <Show when={actor.ap_id !== props.selfApId}>
+                {(actor) => {
+                  const state = () => followState()[actor.ap_id] ?? "none";
+                  return (
+                    <div class="p-sheet-row">
                       <button
                         type="button"
-                        classList={{
-                          "p-sheet-follow": true,
-                          "is-following": followState()[actor.ap_id],
-                        }}
-                        disabled={busyId() === actor.ap_id}
-                        onClick={() => void toggleFollow(actor)}
+                        class="p-sheet-row-open"
+                        onClick={() => props.onOpenProfile(actor.ap_id)}
                       >
-                        {followState()[actor.ap_id] ? "フォロー中" : "フォロー"}
+                        <UserAvatar value={actor} size={40} />
+                        <span class="p-sheet-row-main">
+                          <strong>{titleFor(actor)}</strong>
+                          <small>{fullHandle(actor)}</small>
+                        </span>
                       </button>
-                    </Show>
-                  </div>
-                )}
+                      <Show when={actor.ap_id !== props.selfApId}>
+                        <button
+                          type="button"
+                          classList={{
+                            "p-sheet-follow": true,
+                            "is-following": state() === "following",
+                            "is-pending": state() === "pending",
+                          }}
+                          disabled={busyId() === actor.ap_id}
+                          aria-label={
+                            state() === "pending"
+                              ? "フォローリクエストを取り消す"
+                              : undefined
+                          }
+                          onClick={() => void toggleFollow(actor)}
+                        >
+                          {state() === "pending"
+                            ? "リクエスト済み"
+                            : state() === "following"
+                              ? "フォロー中"
+                              : "フォロー"}
+                        </button>
+                      </Show>
+                    </div>
+                  );
+                }}
               </For>
               <Show when={hasMore()}>
                 <div class="p-timeline-more">
