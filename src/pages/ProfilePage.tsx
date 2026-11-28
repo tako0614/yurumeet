@@ -815,10 +815,6 @@ function ReportModal(props: {
     setSubmitting(false);
   };
 
-  const requestClose = () => {
-    if (!submitting()) props.onClose();
-  };
-
   let dialogRoot: HTMLDivElement | undefined;
   return (
     <div
@@ -828,21 +824,19 @@ function ReportModal(props: {
       aria-label="報告"
       ref={(el) => (dialogRoot = el)}
     >
-      <DialogA11y root={() => dialogRoot} onClose={requestClose} />
+      <DialogA11y root={() => dialogRoot} onClose={props.onClose} />
       <button
         type="button"
         class="p-composer-dismiss"
         aria-label="閉じる"
-        disabled={submitting()}
-        onClick={requestClose}
+        onClick={props.onClose}
       />
       <form class="p-composer-panel" onSubmit={submit}>
         <div class="p-composer-head">
           <button
             type="button"
             class="p-composer-close"
-            disabled={submitting()}
-            onClick={requestClose}
+            onClick={props.onClose}
             aria-label="閉じる"
           >
             <CloseIcon />

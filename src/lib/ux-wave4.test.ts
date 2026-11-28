@@ -156,6 +156,15 @@ describe("Wave 4 QRCodeModal manual fallback, contrast fixes, skeletons, and mod
     expect(profileSrc).toContain("p-profile-skeleton");
     expect(profileSrc).toContain("p-sheet-skeleton");
     expect(profileSrc).toContain('"リクエスト済み"');
+    // ReportModal keeps close enabled during in-flight submit so scoped dismissal works (release-browser-profile-action-scope).
+    const reportModalSrc = profileSrc.slice(
+      profileSrc.indexOf("function ReportModal("),
+      profileSrc.indexOf("function ProfileLoading("),
+    );
+    expect(reportModalSrc).toContain(
+      "<DialogA11y root={() => dialogRoot} onClose={props.onClose} />",
+    );
+    expect(reportModalSrc).not.toContain("disabled={submitting()}");
     expect(communitySrc).toContain("p-community-skeleton");
     expect(settingsSrc).toContain("listsLoading()");
     expect(settingsSrc).toContain("p-settings-skeleton");
