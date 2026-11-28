@@ -114,6 +114,7 @@ export function PostMedia(props: {
     if (list.length <= 1) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         stepLightbox(-1);
@@ -147,9 +148,14 @@ export function PostMedia(props: {
                 href={image.src}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={
-                  image.name ? `${image.name} を拡大表示` : "画像を拡大表示"
-                }
+                aria-label={(() => {
+                  const base = image.name
+                    ? `${image.name} を拡大表示`
+                    : "画像を拡大表示";
+                  return index() === 3 && images().length > 4
+                    ? `${base} (ほか${images().length - 4}枚)`
+                    : base;
+                })()}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -159,7 +165,7 @@ export function PostMedia(props: {
               >
                 <img src={image.src} alt={image.name ?? ""} loading="lazy" />
                 <Show when={index() === 3 && images().length > 4}>
-                  <span class="c-timeline-media-more">
+                  <span class="c-timeline-media-more" aria-hidden="true">
                     +{images().length - 4}
                   </span>
                 </Show>

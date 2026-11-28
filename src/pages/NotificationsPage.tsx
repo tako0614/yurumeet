@@ -591,14 +591,20 @@ export default function NotificationsPage() {
                     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                   </svg>
                   <p>
-                    {viewArchived()
-                      ? "アーカイブした通知はありません"
-                      : filter() !== "all"
-                        ? `「${FILTERS.find((f) => f.key === filter())?.label ?? filter()}」の通知はありません`
+                    {filter() !== "all"
+                      ? viewArchived()
+                        ? `アーカイブした「${FILTERS.find((f) => f.key === filter())?.label ?? filter()}」の通知はありません`
+                        : `「${FILTERS.find((f) => f.key === filter())?.label ?? filter()}」の通知はありません`
+                      : viewArchived()
+                        ? "アーカイブした通知はありません"
                         : "通知はありません"}
                   </p>
                   <Show when={filter() !== "all"}>
-                    <button type="button" onClick={() => selectFilter("all")}>
+                    <button
+                      type="button"
+                      disabled={archiveMutationPending()}
+                      onClick={() => selectFilter("all")}
+                    >
                       すべて表示
                     </button>
                   </Show>

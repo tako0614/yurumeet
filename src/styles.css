@@ -6509,6 +6509,7 @@ ul {
   inset: 0;
   z-index: 80;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   background: rgba(10, 10, 14, 0.88);
   padding: 64px 24px 72px;
@@ -6524,6 +6525,10 @@ ul {
 
 .p-chat-lightbox img {
   position: relative;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
   max-width: 100%;
   max-height: 100%;
   border-radius: 8px;
@@ -7192,6 +7197,7 @@ ul {
   .p-talk-chat-search__field input,
   .p-edit-field input,
   .p-edit-field select,
+  .p-edit-extra-row input,
   .p-settings-delete-input,
   .c-post-cw-toggle,
   .p-talk-chat-older button,

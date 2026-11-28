@@ -62,6 +62,13 @@ describe("Wave 4 QRCodeModal manual fallback, contrast fixes, skeletons, and mod
     expect(qrSrc).toContain("ハンドルを入力");
     expect(qrSrc).toContain('id="qr-manual-error"');
     expect(qrSrc).toContain('role="alert"');
+    // Scanner lifecycle uses a monotonic generation guard and keeps the manual
+    // form mounted during lookups so focus is never dropped to document.body.
+    expect(qrSrc).toContain("let scannerGen = 0;");
+    expect(qrSrc).toContain("gen !== scannerGen");
+    expect(qrSrc).toContain("<Show when={!scanResult()}>");
+    expect(qrSrc).toContain("queueMicrotask(() => manualInputRef?.focus())");
+    expect(qrSrc).toContain("カメラを再開");
     // Keeps persistent tabpanel contract from Wave 3 intact.
     expect(qrSrc).toContain('id="qr-tabpanel"');
   });
@@ -97,6 +104,19 @@ describe("Wave 4 QRCodeModal manual fallback, contrast fixes, skeletons, and mod
     expect(emptyCta).toContain("var(--ym-accent-border)");
     expect(emptyCta).not.toContain("#ffd2d2");
 
+    // Lightbox uses constrained 1fr grid tracks and auto/min-0 image sizing so
+    // global `img { width: 100%; height: 100% }` cannot overflow the viewport.
+    const lightbox = css.match(/\.p-chat-lightbox\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(lightbox).toContain(
+      "grid-template: minmax(0, 1fr) / minmax(0, 1fr);",
+    );
+    const lightboxImg =
+      css.match(/\.p-chat-lightbox img\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(lightboxImg).toContain("width: auto;");
+    expect(lightboxImg).toContain("height: auto;");
+    expect(lightboxImg).toContain("min-width: 0;");
+    expect(lightboxImg).toContain("min-height: 0;");
+
     const mobileBlock = css.slice(css.indexOf("@media (max-width: 768px)"));
     for (const selector of [
       ".p-composer-tool",
@@ -115,6 +135,7 @@ describe("Wave 4 QRCodeModal manual fallback, contrast fixes, skeletons, and mod
       ".p-talk-list-search input",
       ".p-talk-chat-search__field input",
       ".p-edit-field input",
+      ".p-edit-extra-row input",
       ".p-settings-delete-input",
     ]) {
       expect(mobileBlock).toContain(selector);
@@ -201,6 +222,10 @@ describe("Wave 4 QRCodeModal manual fallback, contrast fixes, skeletons, and mod
 
     expect(postCardSrc).toContain('aria-label="画像プレビュー"');
     expect(postCardSrc).toContain("元の画像を開く");
+    expect(postCardSrc).toContain(
+      "if (event.altKey || event.ctrlKey || event.metaKey) return;",
+    );
+    expect(postCardSrc).toContain("(ほか${images().length - 4}枚)");
     expect(postCardSrc).toContain("isPrimarySubmitShortcut");
 
     expect(appSrc).toContain('id="community-slug-error"');
@@ -210,6 +235,8 @@ describe("Wave 4 QRCodeModal manual fallback, contrast fixes, skeletons, and mod
     expect(appSrc).toContain("isPrimarySubmitShortcut");
 
     expect(notifSrc).toContain("すべて表示");
+    expect(notifSrc).toContain("アーカイブした「");
+    expect(notifSrc).toContain("disabled={archiveMutationPending()}");
     expect(authSrc).toContain('<div class="connect-logo" aria-hidden="true">');
   });
 });
