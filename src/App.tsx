@@ -58,6 +58,7 @@ import { createTimelineFeed } from "./lib/timeline-feed.ts";
 import { useApp } from "./lib/app-context.tsx";
 import { useChat } from "./lib/chat-context.tsx";
 import { DialogA11y } from "./lib/dialog.tsx";
+import { isPrimarySubmitShortcut } from "./lib/keyboard-shortcut.ts";
 import { formatYurumeetTitle } from "./lib/page-title.ts";
 import {
   ComposeFab,
@@ -73,6 +74,7 @@ import {
   formatListTime,
   formatNoteExpiry,
   formatPostTime,
+  PostCardSkeleton,
   profilePath,
   titleFor,
   UserAvatar as Avatar,
@@ -553,7 +555,11 @@ function CommunityCreateModal(props: {
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9_]/g, "");
+  const invalidSlug = () => name().trim().length > 0 && slug().length === 0;
   const canSave = () => slug().length > 0 && !saving();
+  const requestClose = () => {
+    if (!saving()) props.onClose();
+  };
 
   const submit = async (event: Event) => {
     event.preventDefault();
@@ -584,19 +590,21 @@ function CommunityCreateModal(props: {
       aria-label="グループを作成"
       ref={(el) => (dialogRoot = el)}
     >
-      <DialogA11y root={() => dialogRoot} onClose={props.onClose} />
+      <DialogA11y root={() => dialogRoot} onClose={requestClose} />
       <button
         type="button"
         class="p-composer-dismiss"
         aria-label="閉じる"
-        onClick={props.onClose}
+        disabled={saving()}
+        onClick={requestClose}
       />
       <form class="p-composer-panel" onSubmit={submit}>
         <div class="p-composer-head">
           <button
             type="button"
             class="p-composer-close"
-            onClick={props.onClose}
+            disabled={saving()}
+            onClick={requestClose}
             aria-label="閉じる"
           >
             <CloseIcon />
@@ -615,10 +623,23 @@ function CommunityCreateModal(props: {
                 value={name()}
                 onInput={(e) => setName(e.currentTarget.value)}
                 placeholder="my_group"
+                aria-invalid={invalidSlug() ? true : undefined}
+                aria-describedby={
+                  invalidSlug() ? "community-slug-error" : undefined
+                }
                 autofocus
               />
               <Show when={name().trim() && slug()}>
                 <small class="p-edit-field-hint">@{slug()}</small>
+              </Show>
+              <Show when={invalidSlug()}>
+                <small
+                  id="community-slug-error"
+                  class="p-edit-field-error"
+                  role="alert"
+                >
+                  半角英数字とアンダースコア (_) を入力してください
+                </small>
               </Show>
             </label>
             <label class="p-edit-field">
@@ -635,6 +656,12 @@ function CommunityCreateModal(props: {
               <textarea
                 value={summary()}
                 onInput={(e) => setSummary(e.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (isPrimarySubmitShortcut(event) && canSave()) {
+                    event.preventDefault();
+                    void submit(event);
+                  }
+                }}
                 rows={3}
                 placeholder="どんなグループ?"
               />
@@ -812,13 +839,18 @@ function HomeNoteBar(props: {
         >
           <DialogA11y
             root={() => noteDialogRoot}
-            onClose={() => setEditorOpen(false)}
+            onClose={() => {
+              if (!saving()) setEditorOpen(false);
+            }}
           />
           <button
             type="button"
             class="p-note-editor-dismiss"
             aria-label="閉じる"
-            onClick={() => setEditorOpen(false)}
+            disabled={saving()}
+            onClick={() => {
+              if (!saving()) setEditorOpen(false);
+            }}
           />
           <form
             class="p-note-editor-panel"
@@ -831,6 +863,7 @@ function HomeNoteBar(props: {
               <h2>ノート</h2>
               <button
                 type="button"
+                disabled={saving()}
                 onClick={() => setEditorOpen(false)}
                 aria-label="閉じる"
               >
@@ -841,6 +874,12 @@ function HomeNoteBar(props: {
               value={draft()}
               maxLength={MAX_NOTE_LENGTH}
               onInput={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (isPrimarySubmitShortcut(event) && canSave()) {
+                  event.preventDefault();
+                  void save();
+                }
+              }}
               placeholder="いまの一言"
               aria-label="ノートの内容"
               autofocus
@@ -1358,9 +1397,14 @@ function TalkListPane(props: {
             <Show
               when={!archived.loading}
               fallback={
-                <li class="p-home-empty" role="status">
-                  読み込み中...
-                </li>
+                <>
+                  <li class="yc-visually-hidden" role="status">
+                    読み込み中…
+                  </li>
+                  <ContactRowSkeleton />
+                  <ContactRowSkeleton />
+                  <ContactRowSkeleton />
+                </>
               }
             >
               <Show
@@ -1427,22 +1471,6 @@ function TalkListPane(props: {
   );
 }
 
-function TimelinePostSkeleton() {
-  return (
-    <article class="c-timeline-post c-timeline-skeleton" aria-hidden="true">
-      <header>
-        <span class="c-timeline-skeleton-avatar" />
-        <div>
-          <span class="c-timeline-skeleton-line is-name" />
-          <span class="c-timeline-skeleton-line is-handle" />
-        </div>
-      </header>
-      <span class="c-timeline-skeleton-line is-body" />
-      <span class="c-timeline-skeleton-line is-body is-short" />
-    </article>
-  );
-}
-
 function TimelineView(props: {
   actor: Actor;
   posts: Post[];
@@ -1500,9 +1528,9 @@ function TimelineView(props: {
           when={!props.postsLoading || props.posts.length > 0}
           fallback={
             <>
-              <TimelinePostSkeleton />
-              <TimelinePostSkeleton />
-              <TimelinePostSkeleton />
+              <PostCardSkeleton />
+              <PostCardSkeleton />
+              <PostCardSkeleton />
             </>
           }
         >
@@ -2417,6 +2445,18 @@ function StoryComposerModal(props: {
                 disabled={saving() || !!intent().record || intent().failed}
                 onInput={(event) => {
                   if (!saving()) setCaption(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    isPrimarySubmitShortcut(event) &&
+                    file() &&
+                    !saving() &&
+                    !intent().record &&
+                    !intent().failed
+                  ) {
+                    event.preventDefault();
+                    void submit();
+                  }
                 }}
               />
               <Show when={error()}>

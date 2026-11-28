@@ -7,8 +7,8 @@ import { PostComposer } from "../components/timeline/PostComposer.tsx";
 import { useApp } from "../lib/app-context.tsx";
 import {
   decodeApIdParam,
+  PostCardSkeleton,
   postPath,
-  SpinnerIcon,
   titleFor,
 } from "../lib/ui.tsx";
 
@@ -213,9 +213,10 @@ export default function PostDetailPage() {
 
 function PostDetailLoading() {
   return (
-    <div class="p-detail-loading" role="status">
-      <SpinnerIcon />
+    <div role="status">
       <span class="yc-visually-hidden">読み込み中…</span>
+      <PostCardSkeleton />
+      <PostCardSkeleton />
     </div>
   );
 }

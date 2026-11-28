@@ -21,7 +21,13 @@ import { PageLayout, PageHeader } from "../components/PageLayout.tsx";
 import { useApp } from "../lib/app-context.tsx";
 import { DialogA11y } from "../lib/dialog.tsx";
 import { type ThemePreference, useTheme } from "../lib/theme.ts";
-import { fullHandle, profilePath, titleFor, UserAvatar } from "../lib/ui.tsx";
+import {
+  fullHandle,
+  profilePath,
+  RowSkeleton,
+  titleFor,
+  UserAvatar,
+} from "../lib/ui.tsx";
 import {
   clearYurumeBrowserPushBeforeSignOut,
   resolveYurumeBrowserPushConfig,
@@ -51,11 +57,13 @@ export default function SettingsPage() {
   const [pushBusy, setPushBusy] = createSignal(false);
   const [pushConfigResolved, setPushConfigResolved] = createSignal(false);
   const [pushRegistrationError, setPushRegistrationError] = createSignal(false);
+  const [listsLoading, setListsLoading] = createSignal(true);
   const [listsError, setListsError] = createSignal(false);
 
   // A failed fetch must be distinguishable from genuinely empty lists —
   // otherwise 「なし」 looks authoritative while blocks/mutes silently exist.
   const loadLists = () => {
+    setListsLoading(true);
     setListsError(false);
     void Promise.all([
       fetchAccounts().then((r) => {
@@ -64,7 +72,9 @@ export default function SettingsPage() {
       }),
       fetchBlockedUsers().then(setBlocked),
       fetchMutedUsers().then(setMuted),
-    ]).catch(() => setListsError(true));
+    ])
+      .catch(() => setListsError(true))
+      .finally(() => setListsLoading(false));
   };
 
   onMount(() => {
@@ -189,30 +199,40 @@ export default function SettingsPage() {
         </Show>
         <section class="p-settings-section">
           <h2>アカウント</h2>
-          <For each={accounts()}>
-            {(account) => (
-              <div class="p-settings-account">
-                <UserAvatar value={account} size={40} />
-                <span class="p-settings-account-main">
-                  <strong>{titleFor(account)}</strong>
-                  <small>@{account.preferred_username}</small>
-                </span>
-                <Show
-                  when={account.ap_id !== currentApId()}
-                  fallback={<span class="p-settings-current">使用中</span>}
-                >
-                  <button
-                    type="button"
-                    class="p-settings-btn"
-                    disabled={busy() || app.logoutBusy()}
-                    onClick={() => void handleSwitch(account.ap_id)}
-                  >
-                    切り替え
-                  </button>
-                </Show>
+          <Show
+            when={!listsLoading() || accounts().length > 0}
+            fallback={
+              <div class="p-settings-skeleton" role="status">
+                <span class="yc-visually-hidden">読み込み中…</span>
+                <RowSkeleton />
               </div>
-            )}
-          </For>
+            }
+          >
+            <For each={accounts()}>
+              {(account) => (
+                <div class="p-settings-account">
+                  <UserAvatar value={account} size={40} />
+                  <span class="p-settings-account-main">
+                    <strong>{titleFor(account)}</strong>
+                    <small>@{account.preferred_username}</small>
+                  </span>
+                  <Show
+                    when={account.ap_id !== currentApId()}
+                    fallback={<span class="p-settings-current">使用中</span>}
+                  >
+                    <button
+                      type="button"
+                      class="p-settings-btn"
+                      disabled={busy() || app.logoutBusy()}
+                      onClick={() => void handleSwitch(account.ap_id)}
+                    >
+                      切り替え
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </Show>
           <A class="p-settings-row" href="/bookmarks">
             ブックマーク
           </A>
@@ -292,39 +312,59 @@ export default function SettingsPage() {
         <section class="p-settings-section">
           <h2>プライバシー</h2>
           <h3>ブロック中のユーザー</h3>
-          <For
-            each={blocked()}
+          <Show
+            when={!listsLoading() || blocked().length > 0}
             fallback={
-              <p class="p-settings-empty">
-                {listsError() ? "読み込めませんでした" : "なし"}
-              </p>
+              <div class="p-settings-skeleton" role="status">
+                <span class="yc-visually-hidden">読み込み中…</span>
+                <RowSkeleton />
+              </div>
             }
           >
-            {(actor) => (
-              <ModRow
-                actor={actor}
-                actionLabel="解除"
-                onAction={() => void handleUnblock(actor)}
-              />
-            )}
-          </For>
+            <For
+              each={blocked()}
+              fallback={
+                <p class="p-settings-empty">
+                  {listsError() ? "読み込めませんでした" : "なし"}
+                </p>
+              }
+            >
+              {(actor) => (
+                <ModRow
+                  actor={actor}
+                  actionLabel="解除"
+                  onAction={() => void handleUnblock(actor)}
+                />
+              )}
+            </For>
+          </Show>
           <h3>ミュート中のユーザー</h3>
-          <For
-            each={muted()}
+          <Show
+            when={!listsLoading() || muted().length > 0}
             fallback={
-              <p class="p-settings-empty">
-                {listsError() ? "読み込めませんでした" : "なし"}
-              </p>
+              <div class="p-settings-skeleton" role="status">
+                <span class="yc-visually-hidden">読み込み中…</span>
+                <RowSkeleton />
+              </div>
             }
           >
-            {(actor) => (
-              <ModRow
-                actor={actor}
-                actionLabel="解除"
-                onAction={() => void handleUnmute(actor)}
-              />
-            )}
-          </For>
+            <For
+              each={muted()}
+              fallback={
+                <p class="p-settings-empty">
+                  {listsError() ? "読み込めませんでした" : "なし"}
+                </p>
+              }
+            >
+              {(actor) => (
+                <ModRow
+                  actor={actor}
+                  actionLabel="解除"
+                  onAction={() => void handleUnmute(actor)}
+                />
+              )}
+            </For>
+          </Show>
         </section>
 
         <section class="p-settings-section">

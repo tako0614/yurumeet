@@ -57,7 +57,13 @@ export function QRCodeModal(props: { onClose: () => void }) {
   const [scanning, setScanning] = createSignal(false);
   const [lookingUp, setLookingUp] = createSignal(false);
   const [scanResult, setScanResult] = createSignal<Actor | null>(null);
-  const [scanError, setScanError] = createSignal<string | null>(null);
+  const [cameraError, setCameraError] = createSignal<string | null>(null);
+  const [scanDecodeError, setScanDecodeError] = createSignal<string | null>(
+    null,
+  );
+  const [manualError, setManualError] = createSignal<string | null>(null);
+  const [manualQuery, setManualQuery] = createSignal("");
+  const [lastSource, setLastSource] = createSignal<"scan" | "manual">("scan");
   const [followBusy, setFollowBusy] = createSignal(false);
   const [followDone, setFollowDone] = createSignal(false);
   // A follow of a private local account or any remote account lands as a
@@ -65,6 +71,8 @@ export function QRCodeModal(props: { onClose: () => void }) {
   const [followPending, setFollowPending] = createSignal(false);
   let scannerRef: Html5Qrcode | null = null;
   let dialogRoot: HTMLDivElement | undefined;
+  let manualInputRef: HTMLInputElement | undefined;
+  let mounted = true;
 
   const myOrigin = () => app.origin();
   const myHost = () => {
@@ -105,6 +113,7 @@ export function QRCodeModal(props: { onClose: () => void }) {
   };
 
   onCleanup(() => {
+    mounted = false;
     void stopScannerSafely();
   });
 
@@ -122,38 +131,56 @@ export function QRCodeModal(props: { onClose: () => void }) {
     }),
   );
 
-  const lookUp = async (decodedText: string) => {
+  const lookUp = async (
+    decodedText: string,
+    source: "scan" | "manual" = "scan",
+  ) => {
+    setLastSource(source);
     setLookingUp(true);
+    setScanDecodeError(null);
+    setManualError(null);
+    const reportError = (message: string) => {
+      if (source === "manual") setManualError(message);
+      else setScanDecodeError(message);
+    };
     try {
       const target = parseScannedContact(decodedText, myHost(), myOrigin());
       if (!target) {
-        setScanError("このコードは友だち追加用ではありません");
+        reportError(
+          source === "manual"
+            ? "@user@example.com 形式のハンドルまたはプロフィールURLを入力してください"
+            : "このコードは友だち追加用ではありません",
+        );
         return;
       }
       if (target.kind === "local") {
         const actor = await fetchActor(target.apId);
-        setScanResult(actor);
+        if (mounted) setScanResult(actor);
       } else {
         const results = await searchRemote(target.handle);
+        if (!mounted) return;
         const matched = results.find((actor) =>
           actorMatchesHandle(actor, target.handle),
         );
         if (matched) setScanResult(matched);
-        else setScanError("ユーザーが見つかりませんでした");
+        else reportError("ユーザーが見つかりませんでした");
       }
     } catch (err) {
       console.error("QR contact lookup failed:", err);
-      setScanError("ユーザーを確認できませんでした");
+      if (mounted) reportError("ユーザーを確認できませんでした");
     } finally {
-      setLookingUp(false);
+      if (mounted) setLookingUp(false);
     }
   };
 
   const startScanner = async () => {
-    setScanError(null);
+    setCameraError(null);
+    setScanDecodeError(null);
+    setManualError(null);
     setScanning(true);
     try {
       const { Html5Qrcode } = await import("html5-qrcode");
+      if (!mounted || tab() !== "scan") return;
       const scanner = new Html5Qrcode("yurumeet-qr-scanner");
       scannerRef = scanner;
       // html5-qrcode can deliver further decode callbacks for frames already
@@ -167,16 +194,28 @@ export function QRCodeModal(props: { onClose: () => void }) {
           if (handled) return;
           handled = true;
           await stopScannerSafely();
+          if (!mounted) return;
           setScanning(false);
-          await lookUp(decodedText);
+          await lookUp(decodedText, "scan");
         },
         () => {}, // ignore per-frame decode misses
       );
     } catch (err) {
       console.error("Failed to start QR scanner:", err);
-      setScanError("カメラを起動できませんでした");
-      setScanning(false);
+      if (mounted) {
+        setCameraError("カメラを起動できませんでした");
+        setScanning(false);
+      }
     }
+  };
+
+  const submitManual = async (event: Event) => {
+    event.preventDefault();
+    const raw = manualQuery().trim();
+    if (!raw || lookingUp()) return;
+    await stopScannerSafely();
+    setScanning(false);
+    await lookUp(raw, "manual");
   };
 
   const isSelf = () => scanResult()?.ap_id === app.actor().ap_id;
@@ -235,13 +274,24 @@ export function QRCodeModal(props: { onClose: () => void }) {
     }
   };
 
-  const resetScan = () => {
+  const resetScan = (restartCamera = true) => {
     setScanResult(null);
-    setScanError(null);
+    setScanDecodeError(null);
+    setManualError(null);
     setFollowDone(false);
     setFollowPending(false);
     setLookingUp(false);
-    if (tab() === "scan") void startScanner();
+    if (restartCamera) {
+      setCameraError(null);
+      if (tab() === "scan") void startScanner();
+    } else {
+      queueMicrotask(() => focusManualInput());
+    }
+  };
+
+  const focusManualInput = () => {
+    manualInputRef?.focus();
+    manualInputRef?.select();
   };
 
   return (
@@ -380,34 +430,115 @@ export function QRCodeModal(props: { onClose: () => void }) {
                       <button
                         type="button"
                         class="p-qr-again"
-                        onClick={resetScan}
+                        onClick={() =>
+                          resetScan(
+                            !(lastSource() === "manual" && cameraError()),
+                          )
+                        }
                       >
-                        もう一度スキャン
+                        {lastSource() === "manual" && cameraError()
+                          ? "別の友だちを探す"
+                          : "もう一度スキャン"}
                       </button>
                     </div>
                   )}
                 </Show>
 
-                <Show when={!lookingUp() && !scanResult() && scanError()}>
+                <Show
+                  when={
+                    !lookingUp() &&
+                    !scanResult() &&
+                    (cameraError() || scanDecodeError())
+                  }
+                >
                   <div class="p-qr-state" role="alert">
-                    <p class="p-qr-error">{scanError()}</p>
-                    <button
-                      type="button"
-                      class="p-qr-again"
-                      onClick={resetScan}
-                    >
-                      もう一度試す
-                    </button>
+                    <p class="p-qr-error">
+                      {cameraError() ?? scanDecodeError()}
+                    </p>
+                    <Show when={cameraError()}>
+                      <p class="p-qr-hint">
+                        カメラが使えない場合は、ハンドルまたはプロフィールURLを入力して友だちを探せます。
+                      </p>
+                    </Show>
+                    <div class="p-qr-state-actions">
+                      <button
+                        type="button"
+                        class="p-qr-again"
+                        onClick={() => resetScan(true)}
+                      >
+                        {cameraError() ? "もう一度試す" : "もう一度スキャン"}
+                      </button>
+                      <button
+                        type="button"
+                        class="p-qr-again"
+                        onClick={focusManualInput}
+                      >
+                        ハンドルを入力
+                      </button>
+                    </div>
                   </div>
                 </Show>
 
-                <Show when={!lookingUp() && !scanResult() && !scanError()}>
+                <Show
+                  when={
+                    !lookingUp() &&
+                    !scanResult() &&
+                    !cameraError() &&
+                    !scanDecodeError()
+                  }
+                >
                   <div id="yurumeet-qr-scanner" class="p-qr-viewfinder" />
                   <Show when={scanning()}>
                     <p class="p-qr-hint">
                       友だちのQRコードを読み取ってください
                     </p>
                   </Show>
+                </Show>
+
+                <Show when={!lookingUp() && !scanResult()}>
+                  <form
+                    class="p-qr-manual"
+                    onSubmit={(e) => void submitManual(e)}
+                  >
+                    <label for="qr-manual-handle" class="p-qr-manual-label">
+                      ハンドル・プロフィールURLで探す
+                    </label>
+                    <div class="p-qr-manual-row">
+                      <input
+                        id="qr-manual-handle"
+                        ref={manualInputRef}
+                        type="text"
+                        class="p-qr-manual-input"
+                        value={manualQuery()}
+                        onInput={(event) => {
+                          setManualQuery(event.currentTarget.value);
+                          if (manualError()) setManualError(null);
+                        }}
+                        placeholder={`@user@${myHost()}`}
+                        autocomplete="off"
+                        autocapitalize="none"
+                        spellcheck={false}
+                        aria-invalid={manualError() ? true : undefined}
+                        aria-describedby={
+                          manualError() ? "qr-manual-error" : undefined
+                        }
+                      />
+                      <button
+                        type="submit"
+                        class="p-qr-manual-submit"
+                        disabled={!manualQuery().trim() || lookingUp()}
+                      >
+                        探す
+                      </button>
+                    </div>
+                    <Show when={manualError()}>
+                      {(message) => (
+                        <p id="qr-manual-error" class="p-qr-error" role="alert">
+                          {message()}
+                        </p>
+                      )}
+                    </Show>
+                  </form>
                 </Show>
               </div>
             }

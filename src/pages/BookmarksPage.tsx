@@ -4,7 +4,7 @@ import { PageLayout, PageHeader } from "../components/PageLayout.tsx";
 import { PostCard } from "../components/timeline/PostCard.tsx";
 import { useApp } from "../lib/app-context.tsx";
 import { createTimelineFeed } from "../lib/timeline-feed.ts";
-import { SpinnerIcon } from "../lib/ui.tsx";
+import { PostCardSkeleton } from "../lib/ui.tsx";
 
 export default function BookmarksPage() {
   const app = useApp();
@@ -54,9 +54,11 @@ export default function BookmarksPage() {
         <Show
           when={!loading() || posts().length > 0}
           fallback={
-            <div class="p-detail-loading" role="status">
-              <SpinnerIcon />
+            <div role="status">
               <span class="yc-visually-hidden">読み込み中…</span>
+              <PostCardSkeleton />
+              <PostCardSkeleton />
+              <PostCardSkeleton />
             </div>
           }
         >

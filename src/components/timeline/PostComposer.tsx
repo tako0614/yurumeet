@@ -3,6 +3,7 @@ import { createPost, type Post } from "@takosjp/yurucommu-api";
 import { uploadProductMedia } from "../../lib/media-upload.ts";
 import { useApp } from "../../lib/app-context.tsx";
 import { DialogA11y } from "../../lib/dialog.tsx";
+import { isPrimarySubmitShortcut } from "../../lib/keyboard-shortcut.ts";
 import { CloseIcon, UserAvatar } from "../../lib/ui.tsx";
 
 const MAX_CONTENT = 5000;
@@ -258,6 +259,12 @@ export function PostComposer(props: {
                 placeholder={props.replyTo ? "返信を入力" : "いまどうしてる?"}
                 aria-label={props.replyTo ? "返信の本文" : "投稿の本文"}
                 onInput={(event) => setContent(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (isPrimarySubmitShortcut(event) && canPost()) {
+                    event.preventDefault();
+                    void submit();
+                  }
+                }}
                 autofocus
               />
               <Show when={media().length > 0}>

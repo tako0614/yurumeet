@@ -391,3 +391,31 @@ export function SpinnerIcon(): JSX.Element {
     </svg>
   );
 }
+
+export function PostCardSkeleton(): JSX.Element {
+  return (
+    <article class="c-timeline-post c-timeline-skeleton" aria-hidden="true">
+      <header>
+        <span class="c-timeline-skeleton-avatar" />
+        <div>
+          <span class="c-timeline-skeleton-line is-name" />
+          <span class="c-timeline-skeleton-line is-handle" />
+        </div>
+      </header>
+      <span class="c-timeline-skeleton-line is-body" />
+      <span class="c-timeline-skeleton-line is-body is-short" />
+    </article>
+  );
+}
+
+export function RowSkeleton(): JSX.Element {
+  return (
+    <div class="p-home-row-skeleton" aria-hidden="true">
+      <span class="p-home-row-skeleton-avatar" />
+      <span class="p-home-row-skeleton-lines">
+        <span />
+        <span />
+      </span>
+    </div>
+  );
+}

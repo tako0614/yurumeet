@@ -13,12 +13,19 @@
         --fg: #14141a;
         --fg-muted: #3a3a44;
         --accent: #ff3b3b;
-        --accent-text: #e01f1f;
+        --accent-btn: #d42020;
+        --accent-btn-hover: #b91c1c;
+        --accent-text: #c81e1e;
         --border: #e4e4ef;
       }
       * {
         box-sizing: border-box;
         margin: 0;
+      }
+      a:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
       }
       body {
         min-height: 100vh;
@@ -75,7 +82,10 @@
         flex-wrap: wrap;
       }
       a {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
         padding: 0.65rem 1.4rem;
         border-radius: 0.5rem;
         font-size: 0.92rem;
@@ -88,12 +98,13 @@
         border-color: var(--fg-muted);
       }
       a.primary {
-        background: var(--accent);
-        border-color: var(--accent);
+        background: var(--accent-btn);
+        border-color: var(--accent-btn);
         color: #fff;
       }
       a.primary:hover {
-        filter: brightness(1.08);
+        background: var(--accent-btn-hover);
+        border-color: var(--accent-btn-hover);
       }
     </style>
   </head>
@@ -105,7 +116,7 @@
       <p class="en">
         The page you are looking for has moved or does not exist.
       </p>
-      <nav>
+      <nav aria-label="エラーページメニュー">
         <a class="primary" href="/">yurumeet トップへ</a>
       </nav>
     </main>

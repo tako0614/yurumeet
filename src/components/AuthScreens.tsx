@@ -33,7 +33,7 @@ export function ServerConnect(props: { onConnect: (origin: string) => void }) {
   return (
     <main class="p-connect">
       <section>
-        <div class="connect-logo">
+        <div class="connect-logo" aria-hidden="true">
           <span>yurumeet</span>
         </div>
         <h1>Yurumeet</h1>
@@ -179,7 +179,7 @@ export function SignedOut(props: { origin: string }) {
   return (
     <main class="p-connect">
       <section>
-        <div class="connect-logo">
+        <div class="connect-logo" aria-hidden="true">
           <span>yurumeet</span>
         </div>
         <h1>サインイン</h1>

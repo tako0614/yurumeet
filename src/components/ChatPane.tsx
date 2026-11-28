@@ -25,12 +25,12 @@ import {
   CloseIcon,
   communityPath,
   contactSubtitle,
+  formatDateTime,
   formatDayLabel,
   formatTime,
   profilePath,
   renderRichText,
   sameDay,
-  SpinnerIcon,
   titleFor,
   UserAvatar as Avatar,
 } from "../lib/ui.tsx";
@@ -960,12 +960,36 @@ export function ChatPane(props: { isMobile?: boolean } = {}) {
                 <ul class="p-talk-chat-main__ul">
                   <Show
                     when={!chat.messagesLoading()}
-                    fallback={<li class="p-home-empty">読み込み中...</li>}
+                    fallback={
+                      <li class="p-chat-skeleton-list" role="status">
+                        <span class="yc-visually-hidden">読み込み中...</span>
+                        <div
+                          class="p-chat-skeleton-row is-other"
+                          aria-hidden="true"
+                        >
+                          <span class="p-chat-skeleton-avatar" />
+                          <span class="p-chat-skeleton-bubble is-wide" />
+                        </div>
+                        <div
+                          class="p-chat-skeleton-row is-self"
+                          aria-hidden="true"
+                        >
+                          <span class="p-chat-skeleton-bubble is-short" />
+                        </div>
+                        <div
+                          class="p-chat-skeleton-row is-other"
+                          aria-hidden="true"
+                        >
+                          <span class="p-chat-skeleton-avatar" />
+                          <span class="p-chat-skeleton-bubble is-mid" />
+                        </div>
+                      </li>
+                    }
                   >
                     <Show
                       when={!chat.messagesError()}
                       fallback={
-                        <li class="p-talk-chat-empty-row">
+                        <li class="p-talk-chat-empty-row" role="alert">
                           メッセージを読み込めませんでした
                           <div class="p-talk-chat-older">
                             <button
@@ -1158,77 +1182,99 @@ export function ChatPane(props: { isMobile?: boolean } = {}) {
                                           )}
                                         </p>
                                       </Show>
-                                      <button
-                                        ref={msgMenuBtn}
-                                        type="button"
-                                        class="c-talk-msg-action"
-                                        aria-label="メッセージ操作"
-                                        aria-haspopup="menu"
-                                        aria-expanded={menuFor() === message.id}
-                                        onClick={() =>
-                                          setMenuFor(
-                                            menuFor() === message.id
-                                              ? null
-                                              : message.id,
-                                          )
+                                      <Show
+                                        when={
+                                          message.content.trim().length > 0 ||
+                                          (mine &&
+                                            !message.pending &&
+                                            !message.failed &&
+                                            chat.selected()?.type ===
+                                              "community")
                                         }
                                       >
-                                        <svg
-                                          viewBox="0 0 24 24"
-                                          aria-hidden="true"
-                                        >
-                                          <circle cx="5" cy="12" r="1.6" />
-                                          <circle cx="12" cy="12" r="1.6" />
-                                          <circle cx="19" cy="12" r="1.6" />
-                                        </svg>
-                                      </button>
-                                      <Show when={menuFor() === message.id}>
                                         <button
+                                          ref={msgMenuBtn}
                                           type="button"
-                                          class="c-talk-msg-scrim"
-                                          aria-label="閉じる"
-                                          onClick={() => setMenuFor(null)}
-                                        />
-                                        <div
-                                          ref={msgMenuEl}
-                                          class="c-talk-msg-menu"
-                                          role="menu"
+                                          class="c-talk-msg-action"
+                                          aria-label="メッセージ操作"
+                                          aria-haspopup="menu"
+                                          aria-expanded={
+                                            menuFor() === message.id
+                                          }
+                                          onClick={() =>
+                                            setMenuFor(
+                                              menuFor() === message.id
+                                                ? null
+                                                : message.id,
+                                            )
+                                          }
                                         >
-                                          <MenuA11y
-                                            menu={() => msgMenuEl}
-                                            trigger={() => msgMenuBtn}
-                                            onClose={() => setMenuFor(null)}
-                                          />
+                                          <svg
+                                            viewBox="0 0 24 24"
+                                            aria-hidden="true"
+                                          >
+                                            <circle cx="5" cy="12" r="1.6" />
+                                            <circle cx="12" cy="12" r="1.6" />
+                                            <circle cx="19" cy="12" r="1.6" />
+                                          </svg>
+                                        </button>
+                                        <Show when={menuFor() === message.id}>
                                           <button
                                             type="button"
-                                            role="menuitem"
-                                            onClick={() =>
-                                              void copyMessage(message.content)
-                                            }
+                                            class="c-talk-msg-scrim"
+                                            aria-label="閉じる"
+                                            onClick={() => setMenuFor(null)}
+                                          />
+                                          <div
+                                            ref={msgMenuEl}
+                                            class="c-talk-msg-menu"
+                                            role="menu"
                                           >
-                                            コピー
-                                          </button>
-                                          <Show
-                                            when={
-                                              mine &&
-                                              !message.pending &&
-                                              !message.failed &&
-                                              chat.selected()?.type ===
-                                                "community"
-                                            }
-                                          >
-                                            <button
-                                              type="button"
-                                              role="menuitem"
-                                              class="is-danger"
-                                              onClick={() =>
-                                                void removeMessage(message.id)
+                                            <MenuA11y
+                                              menu={() => msgMenuEl}
+                                              trigger={() => msgMenuBtn}
+                                              onClose={() => setMenuFor(null)}
+                                            />
+                                            <Show
+                                              when={
+                                                message.content.trim().length >
+                                                0
                                               }
                                             >
-                                              削除
-                                            </button>
-                                          </Show>
-                                        </div>
+                                              <button
+                                                type="button"
+                                                role="menuitem"
+                                                onClick={() =>
+                                                  void copyMessage(
+                                                    message.content,
+                                                  )
+                                                }
+                                              >
+                                                コピー
+                                              </button>
+                                            </Show>
+                                            <Show
+                                              when={
+                                                mine &&
+                                                !message.pending &&
+                                                !message.failed &&
+                                                chat.selected()?.type ===
+                                                  "community"
+                                              }
+                                            >
+                                              <button
+                                                type="button"
+                                                role="menuitem"
+                                                class="is-danger"
+                                                onClick={() =>
+                                                  void removeMessage(message.id)
+                                                }
+                                              >
+                                                削除
+                                              </button>
+                                            </Show>
+                                          </div>
+                                        </Show>
                                       </Show>
                                     </div>
                                     <Show when={message.failed}>
@@ -1423,7 +1469,7 @@ export function ChatPane(props: { isMobile?: boolean } = {}) {
                               >
                                 {talkMediaExpired(item.expires_at, mediaNow())
                                   ? "添付の期限切れ"
-                                  : `有効期限 ${new Date(item.expires_at!).toLocaleString()}`}
+                                  : `有効期限 ${formatDateTime(item.expires_at)}`}
                               </small>
                             </Show>
                             <button

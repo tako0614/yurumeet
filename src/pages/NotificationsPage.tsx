@@ -26,7 +26,7 @@ import {
   formatPostTime,
   postPath,
   profilePath,
-  SpinnerIcon,
+  RowSkeleton,
   titleFor,
   UserAvatar,
 } from "../lib/ui.tsx";
@@ -561,9 +561,13 @@ export default function NotificationsPage() {
         <Show
           when={scopeReady() && displayedScopeIsCurrent() && !loading()}
           fallback={
-            <div class="p-detail-loading" role="status">
-              <SpinnerIcon />
+            <div class="p-list-skeleton" role="status">
               <span class="yc-visually-hidden">読み込み中…</span>
+              <RowSkeleton />
+              <RowSkeleton />
+              <RowSkeleton />
+              <RowSkeleton />
+              <RowSkeleton />
             </div>
           }
         >
@@ -589,8 +593,15 @@ export default function NotificationsPage() {
                   <p>
                     {viewArchived()
                       ? "アーカイブした通知はありません"
-                      : "通知はありません"}
+                      : filter() !== "all"
+                        ? `「${FILTERS.find((f) => f.key === filter())?.label ?? filter()}」の通知はありません`
+                        : "通知はありません"}
                   </p>
+                  <Show when={filter() !== "all"}>
+                    <button type="button" onClick={() => selectFilter("all")}>
+                      すべて表示
+                    </button>
+                  </Show>
                 </div>
               }
             >

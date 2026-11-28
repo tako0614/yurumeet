@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { A, useNavigate } from "@solidjs/router";
 import {
   blockUser,
@@ -16,6 +16,7 @@ import {
 } from "@takosjp/yurucommu-api";
 import { useApp } from "../../lib/app-context.tsx";
 import { DialogA11y, MenuA11y } from "../../lib/dialog.tsx";
+import { isPrimarySubmitShortcut } from "../../lib/keyboard-shortcut.ts";
 import {
   actorHandle,
   attachmentSrc,
@@ -76,6 +77,8 @@ export function PostMedia(props: {
   attachments: MediaAttachment[];
   origin?: string | null;
 }) {
+  const [lightboxIndex, setLightboxIndex] = createSignal<number | null>(null);
+  let lightboxRoot: HTMLDivElement | undefined;
   const videos = (): { src: string; type?: string }[] =>
     props.attachments.flatMap((a) => {
       if (!(a.content_type || "").startsWith("video/")) return [];
@@ -88,6 +91,46 @@ export function PostMedia(props: {
       const src = attachmentSrc(a, props.origin);
       return src ? [{ src, name: a.name }] : [];
     });
+
+  const stepLightbox = (delta: number) => {
+    const current = lightboxIndex();
+    const list = images();
+    if (current === null || list.length <= 1) return;
+    setLightboxIndex((current + delta + list.length) % list.length);
+  };
+
+  createEffect(() => {
+    const current = lightboxIndex();
+    const list = images();
+    if (current === null) return;
+    if (list.length === 0) {
+      setLightboxIndex(null);
+      return;
+    }
+    if (current >= list.length) {
+      setLightboxIndex(list.length - 1);
+      return;
+    }
+    if (list.length <= 1) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        stepLightbox(-1);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        stepLightbox(1);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    onCleanup(() => document.removeEventListener("keydown", onKey));
+  });
+
+  const activeImage = () => {
+    const index = lightboxIndex();
+    return index === null ? null : (images()[index] ?? null);
+  };
+
   return (
     <>
       <Show when={images().length > 0}>
@@ -105,11 +148,14 @@ export function PostMedia(props: {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={
-                  image.name
-                    ? `${image.name} を新しいタブで開く`
-                    : "画像を新しいタブで開く"
+                  image.name ? `${image.name} を拡大表示` : "画像を拡大表示"
                 }
-                onClick={(e) => e.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                  event.preventDefault();
+                  setLightboxIndex(index());
+                }}
               >
                 <img src={image.src} alt={image.name ?? ""} loading="lazy" />
                 <Show when={index() === 3 && images().length > 4}>
@@ -134,6 +180,75 @@ export function PostMedia(props: {
           />
         )}
       </For>
+      <Show when={activeImage()}>
+        {(image) => (
+          <div
+            class="p-chat-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label="画像プレビュー"
+            ref={(el) => (lightboxRoot = el)}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <DialogA11y
+              root={() => lightboxRoot}
+              onClose={() => setLightboxIndex(null)}
+            />
+            <button
+              type="button"
+              class="p-chat-lightbox-dismiss"
+              aria-label="閉じる"
+              onClick={() => setLightboxIndex(null)}
+            />
+            <Show when={images().length > 1}>
+              <button
+                type="button"
+                class="p-chat-lightbox-nav is-prev"
+                aria-label="前の画像"
+                onClick={() => stepLightbox(-1)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="p-chat-lightbox-nav is-next"
+                aria-label="次の画像"
+                onClick={() => stepLightbox(1)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            </Show>
+            <img src={image().src} alt={image().name ?? ""} />
+            <div class="p-chat-lightbox-bar">
+              <Show when={images().length > 1}>
+                <span class="p-chat-lightbox-count" aria-live="polite">
+                  {(lightboxIndex() ?? 0) + 1} / {images().length}
+                </span>
+              </Show>
+              <a
+                class="p-chat-lightbox-open"
+                href={image().src}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                元の画像を開く
+              </a>
+            </div>
+            <button
+              type="button"
+              class="p-chat-lightbox-close"
+              aria-label="閉じる"
+              onClick={() => setLightboxIndex(null)}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+        )}
+      </Show>
     </>
   );
 }
@@ -562,6 +677,10 @@ function EditPostModal(props: {
     }
   };
 
+  const requestClose = () => {
+    if (!saving()) props.onClose();
+  };
+
   let dialogRoot: HTMLDivElement | undefined;
   return (
     <div
@@ -571,19 +690,21 @@ function EditPostModal(props: {
       aria-label="投稿を編集"
       ref={(el) => (dialogRoot = el)}
     >
-      <DialogA11y root={() => dialogRoot} onClose={props.onClose} />
+      <DialogA11y root={() => dialogRoot} onClose={requestClose} />
       <button
         type="button"
         class="p-composer-dismiss"
         aria-label="閉じる"
-        onClick={props.onClose}
+        disabled={saving()}
+        onClick={requestClose}
       />
       <form class="p-composer-panel" onSubmit={save}>
         <div class="p-composer-head">
           <button
             type="button"
             class="p-composer-close"
-            onClick={props.onClose}
+            disabled={saving()}
+            onClick={requestClose}
             aria-label="閉じる"
           >
             <CloseIcon />
@@ -609,6 +730,12 @@ function EditPostModal(props: {
               <textarea
                 value={content()}
                 onInput={(e) => setContent(e.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (isPrimarySubmitShortcut(event) && canSave()) {
+                    event.preventDefault();
+                    void save(event);
+                  }
+                }}
                 rows={5}
                 autofocus
               />
